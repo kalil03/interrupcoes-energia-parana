@@ -2,6 +2,7 @@
 
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
 
 
 def comparar(previsoes):
@@ -54,4 +55,48 @@ def grafico_previsao(previsoes, modelo, referencia):
         eixo.grid(axis="y", alpha=0.2)
         eixo.spines[["top", "right"]].set_visible(False)
     eixos[0].legend(ncol=3, frameon=False)
+    plt.show()
+
+def grafico_real_vs_previsto(previsoes, modelo):
+    """Gera dispersão entre carga real e prevista com linha ideal de 45 graus."""
+
+    real = previsoes["alvo"]
+    pred = previsoes[modelo]
+
+    fig, ax = plt.subplots(figsize=(7, 6))
+    ax.scatter(real, pred, alpha=0.35, edgecolors="none", s=25, color="#1f77b4", label="Dias de teste")
+    
+    lim_min = min(real.min(), pred.min()) * 0.95
+    lim_max = max(real.max(), pred.max()) * 1.05
+    ax.plot([lim_min, lim_max], [lim_min, lim_max], "k--", lw=1.5, label="Previsão ideal (45°)")
+
+    ax.set_title(f"Aderência da Previsão no Teste · {modelo}", fontsize=11, fontweight="bold")
+    ax.set_xlabel("Carga Máxima Real (MWmed)", fontsize=10)
+    ax.set_ylabel("Carga Máxima Prevista (MWmed)", fontsize=10)
+    ax.set_xlim(lim_min, lim_max)
+    ax.set_ylim(lim_min, lim_max)
+    ax.grid(True, linestyle=":", alpha=0.6)
+    ax.legend(loc="upper left", fontsize=9)
+    plt.tight_layout()
+    plt.show()
+
+
+def grafico_importancia_atributos(modelo_ajustado, nomes_colunas, top_n=10):
+    """Exibe as top N variáveis mais importantes de um modelo baseado em árvores."""
+
+    if hasattr(modelo_ajustado, "feature_importances_"):
+        importancias = modelo_ajustado.feature_importances_
+    elif hasattr(modelo_ajustado, "named_steps") and hasattr(modelo_ajustado.named_steps.get("ridge", None), "coef_"):
+        importancias = np.abs(modelo_ajustado.named_steps["ridge"].coef_)
+    else:
+        return
+
+    df_imp = pd.Series(importancias, index=nomes_colunas).sort_values(ascending=True).tail(top_n)
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    df_imp.plot(kind="barh", ax=ax, color="#2ca02c", edgecolor="black", alpha=0.8)
+    ax.set_title(f"Top {top_n} Atributos mais Relevantes para a Previsão", fontsize=11, fontweight="bold")
+    ax.set_xlabel("Importância Relativa", fontsize=10)
+    ax.grid(axis="x", linestyle=":", alpha=0.6)
+    plt.tight_layout()
     plt.show()
