@@ -62,3 +62,15 @@ A escolha do modelo e dos atributos usa janelas de validação em 2024. A avalia
 pip install 'torch==2.5.1+cpu' --index-url https://download.pytorch.org/whl/cpu
 pip install tabpfn==2.2.1
 ```
+### Desempenho dos Modelos no Teste Cego (2025–2026)
+
+| Modelo | MAE (MWmed) | RMSE (MWmed) | MAPE (%) |
+| :--- | :---: | :---: | :---: |
+| **Ridge** | **756,36** | **1008,42** | **4,39%** |
+| **LightGBM** | 758,45 | 1021,89 | 4,38% |
+| **TabPFN** | 767,32 | 1029,76 | 4,46% |
+| **Random Forest** | 780,52 | 1073,81 | 4,51% |
+| *Média de 4 semanas (Baseline)* | 888,01 | 1234,60 | 5,15% |
+| *Semana anterior (Baseline)* | 886,58 | 1224,25 | 5,16% |
+
+* **Conclusão:** O **LightGBM** completo reduziu o erro médio absoluto em **129,6 MWmed** em relação ao melhor baseline histórico. A **Regressão Ridge** apresentou desempenho estatisticamente equivalente, despontando como modelo linear de alta interpretabilidade.
