@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from .banco import PRIVATIZACAO
+from .banco import INICIO_ESQUEMA_2026, PRIVATIZACAO
 
 CORES = {"1 antes": "tab:blue", "2 depois": "tab:orange", "3 em 2026 (esquema novo)": "tab:gray"}
 PRIV = pd.Timestamp(PRIVATIZACAO)
@@ -44,6 +44,8 @@ def interrupcoes_mensais(mensal):
             eixo.plot(mensal.mes, mensal.media_movel_12m, lw=2.5, label="média móvel de 12 meses")
         _privatizacao(eixo, rotulo=coluna == "interrupcoes_dia")
         _lacunas(eixo, mensal)
+        eixo.axvline(pd.Timestamp(INICIO_ESQUEMA_2026), color="0.4", ls=":", lw=1.2,
+                     label="novo esquema ANEEL" if coluna == "interrupcoes_dia" else None)
         eixo.set(title=titulo, ylabel=unidade)
     eixos[0].legend(loc="upper left", fontsize=8)
     plt.tight_layout()
@@ -68,76 +70,6 @@ def antes_depois_por_mes(mesmo_mes):
     plt.show()
 
 
-def dec_fec(indicadores):
-    fig, eixos = plt.subplots(1, 2, figsize=(12, 4))
-    for eixo, coluna, titulo, unidade in [
-        (eixos[0], "dec_12m", "DEC aproximado (12 meses)", "horas sem energia por consumidor"),
-        (eixos[1], "fec_12m", "FEC aproximado (12 meses)", "interrupções por consumidor"),
-    ]:
-        eixo.plot(indicadores.mes, indicadores[coluna], marker="o", ms=3, lw=2)
-        _privatizacao(eixo)
-        eixo.set(title=titulo, ylabel=unidade)
-        eixo.tick_params(axis="x", rotation=30)
-    eixos[0].legend(fontsize=8)
-    fig.suptitle("Indicadores de continuidade aproximados · interrupções não programadas", y=1.02)
-    plt.tight_layout()
-    plt.show()
-
-
-def causas(tabela):
-    colunas = [c for c in ["1 antes", "2 depois"] if c in tabela]
-    y = np.arange(len(tabela))
-    fig, eixo = plt.subplots(figsize=(10, 0.45 * len(tabela) + 1.8))
-    for i, coluna in enumerate(colunas):
-        eixo.barh(y + (i - 0.5) * 0.4, tabela[coluna], height=0.4, color=CORES[coluna], label=coluna[2:])
-    if len(colunas) == 2:
-        variacao = tabela[colunas[1]] / tabela[colunas[0]] - 1
-        for yi, (valor, v) in enumerate(zip(tabela[colunas].max(axis=1), variacao)):
-            eixo.annotate(f"{v:+.0%}", (valor, yi), xytext=(4, 0), textcoords="offset points", va="center",
-                          fontsize=8, color="tab:red" if v > 0 else "tab:green")
-    eixo.set_yticks(y, tabela.index)
-    eixo.set(xlabel="registros por dia", title="Causas das interrupções não programadas (2022–2025)")
-    eixo.set_xlim(right=eixo.get_xlim()[1] * 1.1)
-    eixo.legend(fontsize=8, loc="lower right")
-    plt.show()
-
-
-def duracao(tabela):
-    x = np.arange(len(tabela))
-    fig, eixos = plt.subplots(1, 2, figsize=(11, 3.8))
-    cores = [CORES.get(p, "tab:gray") for p in tabela.periodo]
-    rotulos = [p[2:] for p in tabela.periodo]
-    eixos[0].bar(x, tabela.mediana_h * 60, color=cores)
-    eixos[0].set(title="Duração mediana", ylabel="minutos")
-    eixos[1].bar(x - 0.2, tabela.frac_mais_3h * 100, width=0.4, color=cores, label="> 3 h")
-    eixos[1].bar(x + 0.2, tabela.frac_mais_24h * 100, width=0.4, color=cores, alpha=0.45, hatch="//", label="> 24 h")
-    eixos[1].set(title="Interrupções longas", ylabel="% das interrupções")
-    eixos[1].legend(fontsize=8)
-    for eixo in eixos:
-        eixo.set_xticks(x, rotulos, fontsize=8)
-    plt.tight_layout()
-    plt.show()
-
-
-def razoes(tabela, titulo, margem=0.10):
-    y = np.arange(len(tabela))[::-1]
-    fig, eixo = plt.subplots(figsize=(9, 0.55 * len(tabela) + 1.6))
-    eixo.axvspan(1 - margem, 1 + margem, color="tab:green", alpha=0.08, lw=0,
-                 label=f"diferença pequena (±{margem:.0%})")
-    eixo.axvline(1, color="black", lw=1)
-    cores = ["tab:red" if p < 0.05 and r > 1 else "tab:green" if p < 0.05 else "tab:gray"
-             for r, p in zip(tabela["razão"], tabela["p"])]
-    for yi, (_, linha), cor in zip(y, tabela.iterrows(), cores):
-        eixo.errorbar(linha["razão"], yi, xerr=[[linha["razão"] - linha["IC95% inf"]], [linha["IC95% sup"] - linha["razão"]]],
-                      fmt="o", color=cor, capsize=4, ms=6)
-        eixo.annotate(f"{linha['razão']:.2f}", (linha["IC95% sup"], yi), xytext=(6, 0), textcoords="offset points",
-                      va="center", fontsize=8)
-    eixo.set_yticks(y, tabela.index, fontsize=9)
-    eixo.set(xlabel="razão (1 = sem mudança) · IC 95%", title=titulo)
-    eixo.legend(fontsize=8, loc="upper center", bbox_to_anchor=(0.5, -0.22))
-    plt.show()
-
-
 def carga_temperatura(faixas):
     centro = faixas.faixa_inicio + 1
     fig, eixo = plt.subplots(figsize=(8, 4))
@@ -148,7 +80,7 @@ def carga_temperatura(faixas):
     eixo.axhline(1, color="black", lw=0.8)
     for x, v, n in zip(centro, faixas.carga_relativa, faixas.dias):
         eixo.annotate(f"n={n}", (x, v), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=7, color="gray")
-    eixo.set(xlabel="temperatura média do PR (°C)", ylabel="carga máxima / média do ano",
+    eixo.set(xlabel="temperatura média dos cinco pontos (°C)", ylabel="carga máxima / média do ano",
              title="H1 · Carga do Sul por faixa de temperatura (dias úteis)")
     eixo.legend(fontsize=8)
     plt.show()

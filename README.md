@@ -7,7 +7,7 @@ A Etapa 2 prepara duas bases diárias entre 01/01/2022 e 16/11/2026. A curva hor
 
 ## Executar
 
-Com Python 3.10 e cerca de 4 GB livres, a partir da raiz do repositório:
+Com Python 3.10 e cerca de 4 GB livres para os dados e o ambiente básico, a partir da raiz do repositório:
 
 ```bash
 python3 -m venv .venv
@@ -16,8 +16,6 @@ pip install -r requirements.txt
 ```
 
 Abra o [notebook da Etapa 2](notebooks/01_preparacao_dados.ipynb), selecione o kernel da `.venv` e execute as células em ordem. A primeira execução baixa os originais para `data/raw/`. As seguintes reutilizam esses arquivos. Os módulos em `src/` fazem a coleta, o tratamento, a integração e as verificações.
-
-Em seguida, abra o [notebook da Etapa 3](notebooks/02_investigacao_sql.ipynb). O foco é saber se as interrupções não programadas da Copel mudaram depois da privatização (agosto de 2023). O notebook consulta os Parquets de `data/processed/` com DuckDB e testa as hipóteses H1 a H4. O código fica em `src/`: `banco.py` (conexão e visões), `consultas.py` (as dez consultas SQL), `testes.py` (testes estatísticos) e `graficos.py`.
 
 ## Bases finais
 
@@ -48,11 +46,19 @@ Na ANEEL, removemos duplicatas exatas e preservamos chaves repetidas com conteú
 - **Cobertura.** Na extração de 17/11/2026, a série da Copel chega a 30/09, a carga do ONS a 14/11 e o clima a 10/11. Junho de 2025 está sem registros de interrupções da Copel. Junho de 2026 tem cobertura parcial de ocorrências emergenciais. Antes de comparar períodos, consulte `data/processed/cobertura_mensal.parquet`.
 - **Clima e previsão.** As cinco medições paranaenses dão contexto regional. Para usar a reanálise e a carga observada em uma previsão D+1, a modelagem deve respeitar a data em que cada informação ficou disponível.
 
----
+## Etapa 3 · Investigação com SQL
 
-## Etapa 3: Integração, Consultas SQL e Análise Exploratória
+Execute o [notebook da Etapa 3](notebooks/02_investigacao_sql.ipynb) depois da preparação. O DuckDB lê a base diária, a carga D+1, o painel por conjunto e os microdados da Copel em `data/processed/`.
 
-Nesta etapa, consolidamos o pipeline analítico conectando as bases do ONS, Copel e INMET em visões relacionais no DuckDB:
-* **Visões no DuckDB:** `dia_np` (nível diário estadual) e `micro` (nível regional).
-* **Consultas SQL Analíticas:** Implementação de 5 consultas com CTEs e Window Functions cobrindo perfil de carga (H1), sazonalidade (H2), extremos de vento (H3/H4), impacto da privatização da Copel (H_priv) e vulnerabilidade regional.
-* **Reprodução:** Execute os notebooks `notebooks/01_preparacao_dados.ipynb` e `notebooks/02_investigacao_sql.ipynb`.
+As seis consultas descrevem a série mensal, comparam os mesmos meses antes e depois de agosto de 2023, investigam extremos de chuva e rajada via ERA5, medem a recorrência por conjunto e analisam a relação da carga do Sul com temperatura e feriados. A comparação principal de interrupções usa 2022–2025. Os testes sobre carga usam dados até 2024.
+
+## Etapa 4 · Previsão da carga do Sul
+
+Execute o [notebook de modelagem](notebooks/03_modelagem.ipynb) com o Parquet de carga D+1 da Etapa 2. O calendário do dia previsto é conhecido antecipadamente. Para simular a disponibilidade histórica, usamos a carga até D−3 e a temperatura dos cinco pontos paranaenses até D−6, sendo D o dia em que a previsão é feita. A extração contém a versão consolidada das séries. O arquivo do ONS não preserva a hora de publicação de cada leitura.
+
+A escolha do modelo e dos atributos usa janelas de validação em 2024. A avaliação usa datas-alvo a partir de janeiro de 2025. Para reproduzir também o TabPFN na CPU, instale as versões abaixo na mesma `.venv`. A primeira execução precisa de internet para obter os pesos públicos de regressão.
+
+```bash
+pip install 'torch==2.5.1+cpu' --index-url https://download.pytorch.org/whl/cpu
+pip install tabpfn==2.2.1
+```

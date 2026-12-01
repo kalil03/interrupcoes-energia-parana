@@ -24,8 +24,8 @@ def preparar_dias(dia_np):
     d["rajada_10kmh"] = d.rajada_max / 10
     d["tendencia"] = (d.data - pd.Timestamp("2022-01-01")).dt.days / 365.25
     d["tendencia_depois"] = ((d.data - pd.Timestamp(PRIVATIZACAO)).dt.days / 365.25).clip(lower=0)
-    d["log_uc_horas"] = np.log1p(d.uc_horas)
-    limites = d[["chuva_max", "rajada_max"]].quantile(0.95)
+    clima = d.loc[d.esquema_2026.eq(0), ["chuva_max", "rajada_max"]].dropna()
+    limites = clima.quantile(0.95)
     d["extremo"] = (d.chuva_max.ge(limites.chuva_max) | d.rajada_max.ge(limites.rajada_max)).astype(int)
     return d.dropna(subset=["chuva_max", "rajada_max"])
 
@@ -73,10 +73,6 @@ def teste_privatizacao(dias):
             ajustar_nb(f"interrupcoes ~ depois + {controles}", mesmo_esquema), "depois"),
         "interrupções/dia · com 2026 (controle do esquema)": (
             ajustar_nb(f"interrupcoes ~ depois + esquema_2026 + {controles}", dias), "depois"),
-        "UC-horas/dia · 2022–2025": (
-            smf.ols(f"log_uc_horas ~ depois + {controles}", mesmo_esquema).fit(**HAC), "depois"),
-        "conjuntos afetados/dia · 2022–2025": (
-            ajustar_nb(f"conjuntos_afetados ~ depois + {controles}", mesmo_esquema), "depois"),
     }
     tendencia = ajustar_nb(f"interrupcoes ~ tendencia + depois + tendencia_depois + {controles}", mesmo_esquema)
     modelos["salto em ago/2023 (com tendência)"] = (tendencia, "depois")
@@ -95,23 +91,6 @@ def teste_mesmo_mes(mesmo_mes):
     return pd.Series({"meses": len(pares), "variação mediana": np.expm1(log_razao.median()),
                       "meses com aumento": int((log_razao > 0).sum()), "p (Wilcoxon, bilateral)": teste.pvalue},
                      name="mesmo mês: depois × antes")
-
-
-def teste_duracao(con):
-    """Mann-Whitney entre as durações antes e depois (amostra de até 20 mil registros por período)."""
-    amostras = {}
-    for periodo in ["1 antes", "2 depois"]:
-        amostras[periodo] = con.sql(f"""
-            SELECT duracao_h FROM micro
-            WHERE nao_programada AND NOT duracao_suspeita AND duracao_h IS NOT NULL
-              AND periodo_de(data) = '{periodo}'
-            USING SAMPLE 20000 ROWS (reservoir, 42)
-        """).df().duracao_h
-    teste = stats.mannwhitneyu(amostras["2 depois"], amostras["1 antes"])
-    # probabilidade de uma interrupção de depois durar mais que uma de antes (0,5 = iguais)
-    prob = teste.statistic / (len(amostras["1 antes"]) * len(amostras["2 depois"]))
-    return pd.Series({"P(depois dura mais que antes)": prob, "p (Mann-Whitney)": teste.pvalue},
-                     name="duração: depois × antes")
 
 
 def teste_clima_periodo(dias):
@@ -146,9 +125,9 @@ def teste_temperatura(dia_carga):
 
 
 def teste_feriados(feriados):
-    """H2: feriados nacionais reduzem a carga? Wilcoxon unilateral sobre log(feriado/referência)."""
-    nacionais = feriados.loc[feriados.n_ufs_feriado.eq(3)]
-    log_razao = np.log1p(nacionais.variacao)
+    """H2: feriados nos três estados reduzem a carga? Wilcoxon unilateral sobre log(feriado/referência)."""
+    nos_tres_estados = feriados.loc[feriados.n_ufs_feriado.eq(3)]
+    log_razao = np.log1p(nos_tres_estados.variacao)
     teste = stats.wilcoxon(log_razao, alternative="less")
-    return pd.Series({"feriados nacionais": len(nacionais), "variação mediana": np.expm1(log_razao.median()),
-                      "p (Wilcoxon, unilateral)": teste.pvalue}, name="H2 · feriados nacionais")
+    return pd.Series({"feriados nos três estados": len(nos_tres_estados), "variação mediana": np.expm1(log_razao.median()),
+                      "p (Wilcoxon, unilateral)": teste.pvalue}, name="H2 · feriados nos três estados")

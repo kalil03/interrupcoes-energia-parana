@@ -32,14 +32,9 @@ VISOES = {
         SELECT CAST(data AS DATE) AS data,
                id_interrupcao,
                IdeConjuntoUnidadeConsumidora AS conjunto,
-               NumConsumidorConjunto AS consumidores_conjunto,
                nao_programada,
-               esquema_aneel,
-               duracao_h_valida AS duracao_h,
-               duracao_suspeita_7dias AS duracao_suspeita,
                uc_eventos,
-               CASE WHEN duracao_suspeita_7dias THEN NULL ELSE uc_horas END AS uc_horas,
-               DscFatoGeradorInterrupcao AS fato_gerador
+               CASE WHEN duracao_suspeita_7dias THEN NULL ELSE uc_horas END AS uc_horas
         FROM read_parquet('{caminho}')
     """,
 }
@@ -58,10 +53,9 @@ CREATE OR REPLACE VIEW dia_np AS
 WITH np AS (
     SELECT data,
            COUNT(DISTINCT id_interrupcao) AS interrupcoes,
-           COUNT(DISTINCT conjunto) AS conjuntos_afetados,
+           COUNT(DISTINCT conjunto) FILTER (WHERE conjunto > 0) AS conjuntos_afetados,
            SUM(uc_eventos) AS uc_afetadas,
-           SUM(uc_horas) AS uc_horas,
-           MEDIAN(duracao_h) FILTER (WHERE NOT duracao_suspeita) AS duracao_mediana_h
+           SUM(uc_horas) AS uc_horas
     FROM micro
     WHERE nao_programada
     GROUP BY data
@@ -74,9 +68,12 @@ SELECT b.data,
        b.feriado_br_pr AS feriado,
        b.clima_max_precipitacao_mm AS chuva_max,
        b.clima_max_rajada_kmh AS rajada_max,
-       np.* EXCLUDE (data)
+       COALESCE(np.interrupcoes, 0) AS interrupcoes,
+       COALESCE(np.conjuntos_afetados, 0) AS conjuntos_afetados,
+       CASE WHEN np.data IS NULL THEN 0 ELSE np.uc_afetadas END AS uc_afetadas,
+       CASE WHEN np.data IS NULL THEN 0 ELSE np.uc_horas END AS uc_horas
 FROM base b
-JOIN np USING (data)
+LEFT JOIN np USING (data)
 WHERE NOT b.sem_registro_interrupcao
 """
 
@@ -107,6 +104,10 @@ def conectar(processados=PROCESSADOS):
         con.execute(f"CREATE VIEW {nome} AS " + VISOES[nome].format(caminho=caminho))
     for comando in [MACRO_PERIODO, DIA_NP, DIA_CARGA]:
         con.execute(comando)
+    con.execute("""
+        CREATE VIEW carga_desenvolvimento AS
+        SELECT * FROM dia_carga WHERE data < DATE '2025-01-01'
+    """)
     return con
 
 
